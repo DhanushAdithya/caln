@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "preact/hooks";
-import type { Settings, ThemeName } from "../state/settings";
+import type { LayoutMode, Settings, ThemeName } from "../state/settings";
 import type { Group } from "../state/hash";
 import type { TaskItem, TaskGroup } from "../state/store";
 
@@ -237,11 +237,16 @@ export function SettingsSheet(props: {
 
         <div class="sh-body">
           <div class="sh-row">
-            <span>Simpler view</span>
-            <Switch
-              checked={s.simplerView}
-              label="Simpler view"
-              onToggle={() => props.onSet("simplerView", !s.simplerView)}
+            <span>Layout</span>
+            <Seg
+              label="Layout"
+              value={s.layout}
+              onPick={(v) => props.onSet("layout", v as LayoutMode)}
+              options={[
+                { v: "full", label: "Full" },
+                { v: "compact", label: "Compact" },
+                { v: "simple", label: "Simple" },
+              ]}
             />
           </div>
 
@@ -309,15 +314,6 @@ export function SettingsSheet(props: {
           </div>
 
           <div class="sh-row">
-            <span>Hide calendar matrix</span>
-            <Switch
-              checked={s.hideMatrix}
-              label="Hide calendar matrix"
-              onToggle={() => props.onSet("hideMatrix", !s.hideMatrix)}
-            />
-          </div>
-
-          <div class="sh-row">
             <span>Mechanical click sound</span>
             <Switch
               checked={s.sound}
@@ -338,11 +334,11 @@ export function SettingsSheet(props: {
           {props.isSharedTemp && (
             <div class="sh-row">
               <span>Shared calendar (temp)</span>
-              <div style={{ display: "flex", gap: "6px" }}>
+              <div class="sh-row-actions">
                 {props.onDiscardShared && (
                   <button
                     type="button"
-                    class="sh-install-btn"
+                    class="sh-install-btn sh-btn-secondary"
                     onClick={() => {
                       props.onDiscardShared?.();
                       props.onClose();
@@ -354,12 +350,7 @@ export function SettingsSheet(props: {
                 {props.onSaveShared && (
                   <button
                     type="button"
-                    class="sh-install-btn"
-                    style={{
-                      background: "var(--text)",
-                      color: "var(--bg)",
-                      borderColor: "var(--text)",
-                    }}
+                    class="sh-install-btn sh-btn-primary"
                     onClick={() => {
                       props.onSaveShared?.();
                       props.onClose();
@@ -545,33 +536,12 @@ export function SettingsSheet(props: {
             </div>
           </div>
 
-          <div
-            class="sh-row sh-last"
-            style={{
-              flexDirection: "column",
-              alignItems: "stretch",
-              gap: "10px",
-            }}
-          >
+          <div class="sh-row sh-last sh-delete-row">
             {!confirmDelete ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "12px",
-                  width: "100%",
-                }}
-              >
+              <div class="sh-delete-head">
                 <div>
                   <div>Delete all data</div>
-                  <div
-                    style={{
-                      fontSize: "11.5px",
-                      color: "var(--muted)",
-                      marginTop: "2px",
-                    }}
-                  >
+                  <div class="sh-sub">
                     Permanently delete all notes, entries, and settings
                   </div>
                 </div>
@@ -589,13 +559,7 @@ export function SettingsSheet(props: {
                   Are you sure? All notes, calendar entries, and settings will
                   be permanently erased. This cannot be undone.
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "8px",
-                    justifyContent: "flex-end",
-                  }}
-                >
+                <div class="sh-delete-actions">
                   <button
                     type="button"
                     class="sh-install-btn sh-btn-secondary"

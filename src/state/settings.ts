@@ -1,6 +1,7 @@
 import type { WeekStart } from "./dates";
 
 export type ThemeName = "system" | "light" | "dark";
+export type LayoutMode = "full" | "compact" | "simple";
 
 export interface Settings {
   skipWeekends: boolean;
@@ -9,8 +10,7 @@ export interface Settings {
   theme: ThemeName;
   weekendsRed: boolean;
   locked: boolean;
-  hideMatrix: boolean;
-  simplerView: boolean;
+  layout: LayoutMode;
   sound: boolean;
   haptics: boolean;
 }
@@ -22,14 +22,16 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   weekendsRed: true,
   locked: false,
-  hideMatrix: false,
-  simplerView: false,
+  layout: "full",
   sound: true,
   haptics: true,
 };
 
 export function normalizeSettings(
-  raw: Partial<Settings> | null | undefined,
+  raw:
+    | (Partial<Settings> & { hideMatrix?: boolean; simplerView?: boolean })
+    | null
+    | undefined,
 ): Settings {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS };
   return {
@@ -63,14 +65,16 @@ export function normalizeSettings(
               return DEFAULT_SETTINGS.locked;
             }
           })(),
-    hideMatrix:
-      typeof raw.hideMatrix === "boolean"
-        ? raw.hideMatrix
-        : DEFAULT_SETTINGS.hideMatrix,
-    simplerView:
-      typeof raw.simplerView === "boolean"
-        ? raw.simplerView
-        : DEFAULT_SETTINGS.simplerView,
+    layout:
+      raw.layout === "full" ||
+      raw.layout === "compact" ||
+      raw.layout === "simple"
+        ? raw.layout
+        : raw.simplerView
+          ? "simple"
+          : raw.hideMatrix
+            ? "compact"
+            : DEFAULT_SETTINGS.layout,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,

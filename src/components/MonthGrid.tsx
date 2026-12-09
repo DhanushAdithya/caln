@@ -36,7 +36,7 @@ export function MonthGrid(props: {
   groupVariant?: GroupVariant;
   getDayValue?: (y: number, idx: number) => number;
   maxVal?: number;
-  onIncrement?: (y: number, idx: number) => void;
+  onIncrement?: (y: number, idx: number, openToast?: boolean) => void;
   onResetMark?: (y: number, idx: number) => void;
   selectedDate?: { y: number; m: number; d: number };
   onSelectDate?: (y: number, m: number, d: number) => void;
@@ -350,7 +350,7 @@ export function MonthGrid(props: {
                   const key = `${c.ref.y}-${c.ref.idx}`;
                   if (!visitedFreqCells.current.has(key)) {
                     visitedFreqCells.current.add(key);
-                    props.onIncrement?.(c.ref.y, c.ref.idx);
+                    props.onIncrement?.(c.ref.y, c.ref.idx, false);
                   }
                 } else if (e.pointerType === "mouse") {
                   if (dragStartedCell.current) {
@@ -391,7 +391,7 @@ export function MonthGrid(props: {
                 props.onSelectDate?.(c.ref.y, c.m, d);
                 if (!props.locked) {
                   if (isFreqGroup) {
-                    props.onIncrement?.(c.ref.y, c.ref.idx);
+                    props.onIncrement?.(c.ref.y, c.ref.idx, true);
                   } else {
                     props.onToggle(c.ref.y, c.ref.idx);
                   }

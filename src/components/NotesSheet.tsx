@@ -111,11 +111,10 @@ export function NotesSheet(props: {
 
         <div class="sh-body">
           {entries.length > 2 && (
-            <div style={{ paddingBlock: "8px 2px" }}>
+            <div class="notes-search-wrap">
               <input
                 type="text"
-                class="sh-input"
-                style={{ width: "100%" }}
+                class="sh-input notes-search-input"
                 placeholder="Search notes..."
                 value={query}
                 onInput={(e) => setQuery((e.target as HTMLInputElement).value)}

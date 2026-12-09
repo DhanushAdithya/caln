@@ -20,7 +20,7 @@ import {
   type ThemeName,
 } from "./settings";
 import { idbClear, idbGet, idbSet } from "./db";
-import { todayRef } from "./dates";
+import { dayOfMonth, monthOfYear, todayRef } from "./dates";
 import { PALETTE } from "./palette";
 import { triggerFeedback } from "../ui/feedback";
 
@@ -46,6 +46,11 @@ export interface ToastData {
     label: string;
     onClick: () => void;
   };
+  stepper?: {
+    count: number;
+    onDec: () => void;
+    onInc: () => void;
+  };
 }
 
 export interface StoreView {
@@ -67,6 +72,8 @@ export interface StoreView {
     year: number,
     dayIdx: number,
     step?: number,
+    pushHash?: boolean,
+    openToast?: boolean,
   ) => void;
   resetMark: (groupIndex: number, year: number, dayIdx: number) => void;
   setMark: (
@@ -162,6 +169,11 @@ let taskGroupsTimer: number | null = null;
 let currentSheet: Sheet = null;
 let currentToast: ToastData | null = null;
 let toastTimer: number | null = null;
+let activeFreqToastTarget: {
+  groupIndex: number;
+  year: number;
+  dayIdx: number;
+} | null = null;
 let deletedGroupBackup: { group: Group; index: number } | null = null;
 
 const listeners = new Set<() => void>();
@@ -546,18 +558,49 @@ export function showToast(
   msg: string,
   action?: { label: string; onClick: () => void },
   durationMs = 3000,
+  stepper?: ToastData["stepper"],
 ): void {
   if (typeof window === "undefined") return;
   if (toastTimer !== null) {
     window.clearTimeout(toastTimer);
-  }
-  currentToast = { message: msg, action };
-  notify();
-  toastTimer = window.setTimeout(() => {
-    currentToast = null;
     toastTimer = null;
-    notify();
-  }, durationMs);
+  }
+  if (!stepper) {
+    activeFreqToastTarget = null;
+  }
+  currentToast = { message: msg, action, stepper };
+  notify();
+  if (durationMs > 0) {
+    toastTimer = window.setTimeout(() => {
+      currentToast = null;
+      activeFreqToastTarget = null;
+      toastTimer = null;
+      notify();
+    }, durationMs);
+  }
+}
+
+function showFreqToast(groupIndex: number, year: number, dayIdx: number): void {
+  const group = state.groups[groupIndex];
+  if (!group || group.variant !== "frequency") return;
+  const m = monthOfYear(year, dayIdx);
+  const d = dayOfMonth(year, dayIdx);
+  const dateLabel = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+  }).format(new Date(year, m, d));
+  const count = getDayValue(group.years[year], dayIdx);
+  activeFreqToastTarget = { groupIndex, year, dayIdx };
+  showToast(
+    `${group.name} · ${dateLabel}`,
+    undefined,
+    5000,
+    {
+      count,
+      onDec: () => decrementMark(groupIndex, year, dayIdx, undefined, true, true),
+      onInc: () => incrementMark(groupIndex, year, dayIdx, undefined, true, true),
+    },
+  );
 }
 
 function dismissToast(): void {
@@ -566,6 +609,7 @@ function dismissToast(): void {
     window.clearTimeout(toastTimer);
     toastTimer = null;
   }
+  activeFreqToastTarget = null;
   currentToast = null;
   notify();
 }
@@ -663,6 +707,7 @@ function incrementMark(
   dayIdx: number,
   step?: number,
   pushHash = true,
+  openToast = false,
 ): void {
   const group = state.groups[groupIndex];
   if (!group) return;
@@ -692,6 +737,58 @@ function incrementMark(
     i === groupIndex ? { ...g, years: nextYears } : g,
   );
   updateState({ ...state, groups: nextGroups }, { pushHash });
+
+  if (openToast) {
+    showFreqToast(groupIndex, year, dayIdx);
+  }
+}
+
+function decrementMark(
+  groupIndex: number,
+  year: number,
+  dayIdx: number,
+  step?: number,
+  pushHash = true,
+  openToast = false,
+): void {
+  const group = state.groups[groupIndex];
+  if (!group) return;
+
+  const currentYearMarks = group.years[year];
+  const currentVal = getDayValue(currentYearMarks, dayIdx);
+  if (currentVal <= 0) {
+    if (openToast) showFreqToast(groupIndex, year, dayIdx);
+    return;
+  }
+
+  const dec = step ?? group.step ?? 1;
+  const nextVal = Math.max(0, currentVal - dec);
+
+  let nextMarks: Uint16Array;
+  if (currentYearMarks && currentYearMarks.length === 366) {
+    nextMarks = new Uint16Array(currentYearMarks);
+  } else {
+    nextMarks = new Uint16Array(366);
+  }
+  nextMarks[dayIdx] = nextVal;
+
+  triggerFeedback(settings, "off");
+
+  const nextYears = { ...group.years };
+  if (hasAnyMarks(nextMarks)) {
+    nextYears[year] = nextMarks;
+  } else {
+    delete nextYears[year];
+  }
+
+  const nextGroups = state.groups.map((g, i) =>
+    i === groupIndex ? { ...g, years: nextYears } : g,
+  );
+  updateState({ ...state, groups: nextGroups }, { pushHash });
+
+  if (openToast) {
+    showFreqToast(groupIndex, year, dayIdx);
+  }
 }
 
 function resetMark(
@@ -728,6 +825,15 @@ function resetMark(
     i === groupIndex ? { ...g, years: nextYears } : g,
   );
   updateState({ ...state, groups: nextGroups }, { pushHash });
+
+  if (
+    activeFreqToastTarget &&
+    activeFreqToastTarget.groupIndex === groupIndex &&
+    activeFreqToastTarget.year === year &&
+    activeFreqToastTarget.dayIdx === dayIdx
+  ) {
+    showFreqToast(groupIndex, year, dayIdx);
+  }
 }
 
 function commitMarks(): void {
@@ -750,7 +856,7 @@ function toggleMark(groupIndex: number, year: number, dayIdx: number): void {
   }
 
   if (group.variant === "frequency") {
-    incrementMark(groupIndex, year, dayIdx, group.step || 1, true);
+    incrementMark(groupIndex, year, dayIdx, group.step || 1, true, true);
   } else {
     const currentlyMarked = isDayMarked(group.years[year], dayIdx);
     setMark(groupIndex, year, dayIdx, !currentlyMarked, true);

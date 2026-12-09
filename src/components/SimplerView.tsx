@@ -24,7 +24,12 @@ export function SimplerView(props: {
   getDayValue: (groupIndex: number, y: number, idx: number) => number;
   getMaxDayValue: (groupIndex: number, y: number) => number;
   onToggle: (groupIndex: number, y: number, idx: number) => void;
-  onIncrement: (groupIndex: number, y: number, idx: number) => void;
+  onIncrement: (
+    groupIndex: number,
+    y: number,
+    idx: number,
+    openToast?: boolean,
+  ) => void;
   onResetMark: (groupIndex: number, y: number, idx: number) => void;
   onSetMark: (
     groupIndex: number,
@@ -306,7 +311,7 @@ export function SimplerView(props: {
                           const key = `${gi}-${cell.y}-${cell.idx}`;
                           if (!visitedFreqCells.current.has(key)) {
                             visitedFreqCells.current.add(key);
-                            props.onIncrement(gi, cell.y, cell.idx);
+                            props.onIncrement(gi, cell.y, cell.idx, false);
                           }
                         } else if (e.pointerType === "mouse") {
                           if (dragStartedCell.current) {
@@ -349,7 +354,7 @@ export function SimplerView(props: {
                         props.onSelectDate?.(cell.y, cell.m, cell.d);
                         if (!props.locked) {
                           if (isFreqGroup) {
-                            props.onIncrement(gi, cell.y, cell.idx);
+                            props.onIncrement(gi, cell.y, cell.idx, true);
                           } else {
                             props.onToggle(gi, cell.y, cell.idx);
                           }

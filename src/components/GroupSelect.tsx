@@ -22,7 +22,7 @@ export function GroupSelect(props: {
           </>
         ) : (
           <>
-            <span class="dot" style={{ background: "var(--muted)" }} />
+            <span class="dot dot-muted" />
             <span class="dd-cur">Add group</span>
           </>
         )

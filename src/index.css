@@ -312,6 +312,9 @@ button:focus-visible,
   height: 10px;
   flex: none;
 }
+.dot-muted {
+  background: var(--muted);
+}
 .dd-new {
   margin-top: 5px;
   padding-top: 10px;
@@ -707,6 +710,37 @@ button:focus-visible,
   background: var(--cell-dim);
   opacity: 1;
 }
+.sh-btn-primary {
+  background: var(--text);
+  color: var(--bg);
+  border: 1px solid var(--text);
+}
+.sh-row-actions {
+  display: flex;
+  gap: 6px;
+}
+.sh-delete-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.sh-delete-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.sh-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.sh-delete-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
 .sh-delete-confirm {
   display: flex;
   flex-direction: column;
@@ -816,6 +850,41 @@ button:focus-visible,
 }
 .toast-act:hover {
   opacity: 0.88;
+}
+.toast-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--cell-dim);
+  flex: none;
+}
+.toast-step-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+  transition: background 0.1s;
+}
+.toast-step-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.toast-step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.toast-step-val {
+  min-width: 26px;
+  padding: 0 6px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-inline: 1px solid var(--line);
+  line-height: 24px;
 }
 .toast-close {
   display: grid;
@@ -1043,6 +1112,12 @@ button:focus-visible,
 .sh-step-num:focus {
   outline: none;
   background: var(--cell);
+}
+.notes-search-wrap {
+  padding-block: 8px 2px;
+}
+.notes-search-input {
+  width: 100%;
 }
 .notes-list {
   padding-top: 10px;

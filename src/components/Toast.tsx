@@ -9,6 +9,28 @@ export function Toast(props: {
     <div class="toast-wrap">
       <div class="toast" role="status" aria-live="polite">
         <span class="toast-msg">{props.toast.message}</span>
+        {props.toast.stepper && (
+          <div class="toast-stepper">
+            <button
+              type="button"
+              class="toast-step-btn"
+              aria-label="Decrement"
+              disabled={props.toast.stepper.count <= 0}
+              onClick={props.toast.stepper.onDec}
+            >
+              −
+            </button>
+            <span class="toast-step-val">{props.toast.stepper.count}</span>
+            <button
+              type="button"
+              class="toast-step-btn"
+              aria-label="Increment"
+              onClick={props.toast.stepper.onInc}
+            >
+              +
+            </button>
+          </div>
+        )}
         {props.toast.action && (
           <button
             type="button"

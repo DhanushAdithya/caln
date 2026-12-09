@@ -55,7 +55,7 @@ export function App() {
         onTasks={() => ui.setSheet(ui.sheet === "tasks" ? null : "tasks")}
       />
       <main class="wrap">
-        {ui.settings.simplerView ? (
+        {ui.settings.layout === "simple" ? (
           <SimplerView
             groups={ui.groups}
             today={today}
@@ -70,7 +70,9 @@ export function App() {
             getDayValue={ui.getDayValue}
             getMaxDayValue={ui.getMaxDayValue}
             onToggle={ui.toggle}
-            onIncrement={ui.incrementMark}
+            onIncrement={(gi, y, idx, openToast) =>
+              ui.incrementMark(gi, y, idx, undefined, true, openToast)
+            }
             onResetMark={ui.resetMark}
             onSetMark={ui.setMark}
             onCommitMarks={ui.commitMarks}
@@ -175,7 +177,7 @@ export function App() {
               </div>
             </section>
 
-            {!ui.settings.hideMatrix && (
+            {ui.settings.layout === "full" && (
               <Matrix
                 year={ui.year}
                 weekStart={ui.settings.weekStart}
@@ -224,7 +226,9 @@ export function App() {
                   : ui.getDayValue(ui.sel, y, idx)
               }
               maxVal={showAll ? 1 : ui.getMaxDayValue(ui.sel, ui.year)}
-              onIncrement={(y, idx) => ui.incrementMark(ui.sel, y, idx)}
+              onIncrement={(y, idx, openToast) =>
+                ui.incrementMark(ui.sel, y, idx, undefined, true, openToast)
+              }
               onResetMark={(y, idx) => ui.resetMark(ui.sel, y, idx)}
               selectedDate={selectedDate}
               onSelectDate={(y, m, d) => setSelectedDate({ y, m, d })}
