@@ -3,7 +3,7 @@ export type WeekStart = 0 | 1;
 const MS_DAY = 86_400_000;
 const MLEN = [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
-export function isLeap(y: number): boolean {
+function isLeap(y: number): boolean {
   return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
@@ -42,7 +42,7 @@ export function dayOfMonth(y: number, idx: number): number {
   return idx - s[monthOfYear(y, idx)] + 1;
 }
 
-export function jan1Weekday(y: number): number {
+function jan1Weekday(y: number): number {
   return ((Math.round(Date.UTC(y, 0, 1) / MS_DAY) % 7) + 11) % 7;
 }
 
@@ -65,11 +65,11 @@ export function todayRef(): { y: number; m: number; d: number; idx: number } {
   };
 }
 
-export function jan1Offset(y: number, weekStart: WeekStart): number {
+function jan1Offset(y: number, weekStart: WeekStart): number {
   return (jan1Weekday(y) - weekStart + 7) % 7;
 }
 
-export function visibleWeekOrder(
+function visibleWeekOrder(
   weekStart: WeekStart,
   skipWeekends: boolean,
 ): number[] {
@@ -138,6 +138,47 @@ export interface GridCell {
 export interface MonthGridSpec {
   cols: number;
   cells: GridCell[];
+}
+
+export interface WeekDayCell {
+  wd: number;
+  y: number;
+  m: number;
+  d: number;
+  idx: number;
+}
+
+export function currentWeekDays(
+  today: { y: number; idx: number },
+  weekStart: WeekStart,
+  skipWeekends: boolean,
+): WeekDayCell[] {
+  const todayWd = weekdayOf(today.y, today.idx);
+  const diffFromStart = (todayWd - weekStart + 7) % 7;
+  const baseIdx = today.idx - diffFromStart;
+  const out: WeekDayCell[] = [];
+  for (let i = 0; i < 7; i++) {
+    const wd = (weekStart + i) % 7;
+    if (skipWeekends && (wd === 0 || wd === 6)) continue;
+    let ry = today.y;
+    let ri = baseIdx + i;
+    while (ri < 0) {
+      ry--;
+      ri += daysInYear(ry);
+    }
+    while (ri >= daysInYear(ry)) {
+      ri -= daysInYear(ry);
+      ry++;
+    }
+    out.push({
+      wd,
+      y: ry,
+      m: monthOfYear(ry, ri),
+      d: dayOfMonth(ry, ri),
+      idx: ri,
+    });
+  }
+  return out;
 }
 
 export function monthGrid(

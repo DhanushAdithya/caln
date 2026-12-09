@@ -1,7 +1,7 @@
 let audioCtx: AudioContext | null = null;
 let lastSoundTime = 0;
 
-export function triggerHaptic(): void {
+function triggerHaptic(): void {
   if (
     typeof navigator !== "undefined" &&
     typeof navigator.vibrate === "function"
@@ -12,7 +12,7 @@ export function triggerHaptic(): void {
   }
 }
 
-export function playClick(variant: "on" | "off" = "on"): void {
+function playClick(variant: "on" | "off" = "on"): void {
   if (typeof window === "undefined") return;
   const now = performance.now();
   if (now - lastSoundTime < 35) return;

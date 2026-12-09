@@ -172,19 +172,11 @@ function notify(): void {
   }
 }
 
-export function subscribe(fn: () => void): () => void {
+function subscribe(fn: () => void): () => void {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);
   };
-}
-
-export function getState(): State {
-  return state;
-}
-
-export function getSettings(): Settings {
-  return settings;
 }
 
 function applyTheme(theme: ThemeName): void {

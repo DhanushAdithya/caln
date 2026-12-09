@@ -10,6 +10,7 @@ export interface Settings {
   weekendsRed: boolean;
   locked: boolean;
   hideMatrix: boolean;
+  simplerView: boolean;
   sound: boolean;
   haptics: boolean;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekendsRed: true,
   locked: false,
   hideMatrix: false,
+  simplerView: false,
   sound: true,
   haptics: true,
 };
@@ -65,6 +67,10 @@ export function normalizeSettings(
       typeof raw.hideMatrix === "boolean"
         ? raw.hideMatrix
         : DEFAULT_SETTINGS.hideMatrix,
+    simplerView:
+      typeof raw.simplerView === "boolean"
+        ? raw.simplerView
+        : DEFAULT_SETTINGS.simplerView,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,

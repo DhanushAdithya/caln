@@ -237,6 +237,15 @@ export function SettingsSheet(props: {
 
         <div class="sh-body">
           <div class="sh-row">
+            <span>Simpler view</span>
+            <Switch
+              checked={s.simplerView}
+              label="Simpler view"
+              onToggle={() => props.onSet("simplerView", !s.simplerView)}
+            />
+          </div>
+
+          <div class="sh-row">
             <span>Theme</span>
             <Seg
               label="Theme"

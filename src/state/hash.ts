@@ -99,19 +99,6 @@ export function setDayMark(
   }
 }
 
-export function setDayValue(
-  yearMarks: Uint8Array | Uint16Array,
-  dayIdx: number,
-  val: number,
-): void {
-  if (dayIdx < 0 || dayIdx >= 366) return;
-  if (yearMarks.length === 46) {
-    setDayMark(yearMarks, dayIdx, val > 0);
-  } else {
-    yearMarks[dayIdx] = Math.max(0, Math.floor(val));
-  }
-}
-
 export function convertGroupToFrequency(group: Group, defaultStep = 1): Group {
   const newYears: Record<number, Uint16Array> = {};
   for (const yStr of Object.keys(group.years)) {
@@ -217,7 +204,7 @@ function base64UrlToBytes(str: string): Uint8Array {
   return bytes;
 }
 
-export function serializeBinary(state: State): Uint8Array {
+function serializeBinary(state: State): Uint8Array {
   const buf: number[] = [];
   buf.push(0x43, 0x4e);
 
