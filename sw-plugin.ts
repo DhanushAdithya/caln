@@ -36,11 +36,15 @@ export function swPlugin(): Plugin {
 
       const staticUrls = files.map((f) => `${base}${f}`);
 
-      const hash = crypto
-        .createHash("sha256")
-        .update([base, ...staticUrls].sort().join(","))
-        .digest("hex")
-        .slice(0, 8);
+      const hasher = crypto.createHash("sha256").update(base);
+      const indexHtmlPath = path.join(fullOutDir, "index.html");
+      if (fs.existsSync(indexHtmlPath)) {
+        hasher.update("index.html").update(fs.readFileSync(indexHtmlPath));
+      }
+      for (const f of [...files].sort()) {
+        hasher.update(f).update(fs.readFileSync(path.join(fullOutDir, f)));
+      }
+      const hash = hasher.digest("hex").slice(0, 8);
 
       const cacheName = `caln-${hash}`;
 
