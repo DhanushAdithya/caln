@@ -47,6 +47,7 @@ export function App() {
   return (
     <>
       <Header
+        showAppSwitcher={ui.settings.showAppSwitcher}
         onGear={() => ui.setSheet(ui.sheet ? null : "settings")}
         onShare={ui.share}
         onTasks={() => ui.setSheet(ui.sheet === "tasks" ? null : "tasks")}

@@ -222,6 +222,22 @@ export function SettingsSheet(props: {
         </div>
 
         <div class="sh-body">
+          {props.canInstall && props.onInstall && (
+            <div class="sh-row">
+              <div>
+                <div>Install caln</div>
+                <div class="sh-sub">Use offline as a standalone app</div>
+              </div>
+              <button
+                type="button"
+                class="sh-install-btn"
+                onClick={props.onInstall}
+              >
+                Install
+              </button>
+            </div>
+          )}
+
           <div class="sh-row">
             <span>Layout</span>
             <Seg
@@ -300,6 +316,17 @@ export function SettingsSheet(props: {
           </div>
 
           <div class="sh-row">
+            <span>Show app switcher</span>
+            <Switch
+              checked={s.showAppSwitcher}
+              label="Show app switcher"
+              onToggle={() =>
+                props.onSet("showAppSwitcher", !s.showAppSwitcher)
+              }
+            />
+          </div>
+
+          <div class="sh-row">
             <span>Mechanical click sound</span>
             <Switch
               checked={s.sound}
@@ -346,19 +373,6 @@ export function SettingsSheet(props: {
                   </button>
                 )}
               </div>
-            </div>
-          )}
-
-          {props.canInstall && props.onInstall && (
-            <div class="sh-row">
-              <span>Install app</span>
-              <button
-                type="button"
-                class="sh-install-btn"
-                onClick={props.onInstall}
-              >
-                Install
-              </button>
             </div>
           )}
 

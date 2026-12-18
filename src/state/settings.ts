@@ -11,6 +11,7 @@ export interface Settings {
   weekendsRed: boolean;
   locked: boolean;
   layout: LayoutMode;
+  showAppSwitcher: boolean;
   sound: boolean;
   haptics: boolean;
 }
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekendsRed: true,
   locked: false,
   layout: "full",
+  showAppSwitcher: true,
   sound: true,
   haptics: true,
 };
@@ -75,6 +77,10 @@ export function normalizeSettings(
           : raw.hideMatrix
             ? "compact"
             : DEFAULT_SETTINGS.layout,
+    showAppSwitcher:
+      typeof raw.showAppSwitcher === "boolean"
+        ? raw.showAppSwitcher
+        : DEFAULT_SETTINGS.showAppSwitcher,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,
