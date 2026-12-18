@@ -86,7 +86,6 @@ function Seg(props: {
 export function SettingsSheet(props: {
   open: boolean;
   settings: Settings;
-  notes: Record<string, string>;
   tasks: TaskItem[];
   taskGroups: TaskGroup[];
   groups: Group[];
@@ -105,16 +104,13 @@ export function SettingsSheet(props: {
   const [appBytes, setAppBytes] = useState<number>(() => getLoadedAppSize());
   const [visible, setVisible] = useState({
     app: true,
-    notes: true,
     tasks: true,
     entries: true,
     settings: true,
   });
   const s = props.settings;
 
-  const toggleCategory = (
-    k: "app" | "notes" | "tasks" | "entries" | "settings",
-  ) => {
+  const toggleCategory = (k: "app" | "tasks" | "entries" | "settings") => {
     setVisible((prev) => ({ ...prev, [k]: !prev[k] }));
   };
 
@@ -150,10 +146,6 @@ export function SettingsSheet(props: {
   }, []);
 
   const storage = useMemo(() => {
-    const hasNotes = Object.keys(props.notes || {}).length > 0;
-    const notesBytes = hasNotes
-      ? new Blob([JSON.stringify(props.notes)]).size
-      : 0;
     const hasTasks =
       (props.tasks || []).length > 0 || (props.taskGroups || []).length > 0;
     const tasksBytes = hasTasks
@@ -166,20 +158,16 @@ export function SettingsSheet(props: {
       : 0;
     const entriesBytes = new Blob([JSON.stringify(props.groups || [])]).size;
     const settingsBytes = new Blob([JSON.stringify(props.settings || {})]).size;
-    const totalBytes =
-      appBytes + notesBytes + tasksBytes + entriesBytes + settingsBytes;
+    const totalBytes = appBytes + tasksBytes + entriesBytes + settingsBytes;
 
     const activeSum =
       (visible.app ? appBytes : 0) +
-      (visible.notes ? notesBytes : 0) +
       (visible.tasks ? tasksBytes : 0) +
       (visible.entries ? entriesBytes : 0) +
       (visible.settings ? settingsBytes : 0);
 
     const appPct =
       visible.app && activeSum > 0 ? (appBytes / activeSum) * 100 : 0;
-    const notesPct =
-      visible.notes && activeSum > 0 ? (notesBytes / activeSum) * 100 : 0;
     const tasksPct =
       visible.tasks && activeSum > 0 ? (tasksBytes / activeSum) * 100 : 0;
     const entriesPct =
@@ -189,21 +177,19 @@ export function SettingsSheet(props: {
 
     return {
       appBytes,
-      notesBytes,
       tasksBytes,
       entriesBytes,
       settingsBytes,
       totalBytes,
       appPct,
-      notesPct,
       tasksPct,
       entriesPct,
       settingsPct,
     };
   }, [
     appBytes,
-    props.notes,
     props.tasks,
+    props.taskGroups,
     props.groups,
     props.settings,
     visible,
@@ -398,13 +384,6 @@ export function SettingsSheet(props: {
                   title={`App: ${formatBytes(storage.appBytes)} (${storage.appPct.toFixed(1)}%)`}
                 />
               )}
-              {storage.notesPct > 0 && (
-                <div
-                  class="sh-storage-seg sh-seg-notes"
-                  style={{ width: `${storage.notesPct}%` }}
-                  title={`Notes: ${formatBytes(storage.notesBytes)} (${storage.notesPct.toFixed(1)}%)`}
-                />
-              )}
               {storage.tasksPct > 0 && (
                 <div
                   class="sh-storage-seg sh-seg-tasks"
@@ -447,27 +426,6 @@ export function SettingsSheet(props: {
                 <span class="sh-storage-label">App</span>
                 <span class="sh-storage-val">
                   {formatBytes(storage.appBytes)}
-                </span>
-              </div>
-              <div
-                class="sh-storage-item"
-                role="button"
-                tabIndex={0}
-                aria-pressed={visible.notes}
-                onClick={() => toggleCategory("notes")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleCategory("notes");
-                  }
-                }}
-              >
-                <span
-                  class={`sh-storage-dot ${visible.notes ? "sh-dot-notes" : "sh-dot-off"}`}
-                />
-                <span class="sh-storage-label">Notes</span>
-                <span class="sh-storage-val">
-                  {formatBytes(storage.notesBytes)}
                 </span>
               </div>
               <div
@@ -542,7 +500,7 @@ export function SettingsSheet(props: {
                 <div>
                   <div>Delete all data</div>
                   <div class="sh-sub">
-                    Permanently delete all notes, entries, and settings
+                    Permanently delete all tasks, entries, and settings
                   </div>
                 </div>
                 <button
@@ -556,7 +514,7 @@ export function SettingsSheet(props: {
             ) : (
               <div class="sh-delete-confirm">
                 <div class="sh-delete-warn">
-                  Are you sure? All notes, calendar entries, and settings will
+                  Are you sure? All tasks, calendar entries, and settings will
                   be permanently erased. This cannot be undone.
                 </div>
                 <div class="sh-delete-actions">

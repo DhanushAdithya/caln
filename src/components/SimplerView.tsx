@@ -88,8 +88,7 @@ export function SimplerView(props: {
   }, [props.onCommitMarks]);
 
   const weekDays = useMemo(
-    () =>
-      currentWeekDays(props.today, props.weekStart, props.skipWeekends),
+    () => currentWeekDays(props.today, props.weekStart, props.skipWeekends),
     [props.today.y, props.today.idx, props.weekStart, props.skipWeekends],
   );
   const head = useMemo(() => weekdayShort(), []);
@@ -189,10 +188,7 @@ export function SimplerView(props: {
                   let bg = groupHex;
                   let cellTextColor = on;
                   if (isFreqGroup && marked) {
-                    const max = Math.max(
-                      1,
-                      props.getMaxDayValue(gi, cell.y),
-                    );
+                    const max = Math.max(1, props.getMaxDayValue(gi, cell.y));
                     let level = 1;
                     if (max > 1) {
                       const ratio = val / max;

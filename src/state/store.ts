@@ -19,12 +19,12 @@ import {
   type Settings,
   type ThemeName,
 } from "./settings";
-import { idbClear, idbGet, idbSet } from "./db";
+import { idbClear, idbDelete, idbGet, idbSet } from "./db";
 import { dayOfMonth, monthOfYear, todayRef } from "./dates";
 import { PALETTE } from "./palette";
 import { triggerFeedback } from "../ui/feedback";
 
-export type Sheet = null | "settings" | "groups" | "stats" | "notes" | "tasks";
+export type Sheet = null | "settings" | "groups" | "stats" | "tasks";
 
 export interface TaskGroup {
   id: number;
@@ -88,9 +88,6 @@ export interface StoreView {
   setSetting: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
   sheet: Sheet;
   setSheet: (s: Sheet) => void;
-  notes: Record<string, string>;
-  setNote: (dateKey: string, text: string) => void;
-  deleteNote: (dateKey: string) => void;
   tasks: TaskItem[];
   taskGroups: TaskGroup[];
   addTask: (text: string, groupId?: number) => void;
@@ -159,8 +156,6 @@ function createDefaultState(): State {
 
 let state: State = createDefaultState();
 let settings: Settings = { ...DEFAULT_SETTINGS };
-let notes: Record<string, string> = {};
-let notesTimer: number | null = null;
 let tasks: TaskItem[] = [];
 let tasksTimer: number | null = null;
 let taskGroups: TaskGroup[] = [{ id: 1, name: "Tasklist", color: 5 }];
@@ -400,10 +395,11 @@ export function initStore(): Promise<void> {
     }
     applyTheme(settings.theme);
 
-    const savedNotes = await idbGet<Record<string, string>>("notes");
-    if (savedNotes) {
-      notes = savedNotes;
-    }
+    await idbDelete("notes");
+    try {
+      localStorage.removeItem("caln_notes");
+      localStorage.removeItem("notes");
+    } catch {}
 
     const savedTaskGroups = await idbGet<TaskGroup[]>("task_groups");
     if (
@@ -591,16 +587,11 @@ function showFreqToast(groupIndex: number, year: number, dayIdx: number): void {
   }).format(new Date(year, m, d));
   const count = getDayValue(group.years[year], dayIdx);
   activeFreqToastTarget = { groupIndex, year, dayIdx };
-  showToast(
-    `${group.name} · ${dateLabel}`,
-    undefined,
-    5000,
-    {
-      count,
-      onDec: () => decrementMark(groupIndex, year, dayIdx, undefined, true, true),
-      onInc: () => incrementMark(groupIndex, year, dayIdx, undefined, true, true),
-    },
-  );
+  showToast(`${group.name} · ${dateLabel}`, undefined, 5000, {
+    count,
+    onDec: () => decrementMark(groupIndex, year, dayIdx, undefined, true, true),
+    onInc: () => incrementMark(groupIndex, year, dayIdx, undefined, true, true),
+  });
 }
 
 function dismissToast(): void {
@@ -1021,37 +1012,6 @@ function setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void {
   idbSet("settings", settings);
 }
 
-function setNote(dateKey: string, text: string): void {
-  const next = { ...notes };
-  if (!text) {
-    delete next[dateKey];
-  } else {
-    next[dateKey] = text;
-  }
-  notes = next;
-  notify();
-  if (typeof window !== "undefined") {
-    if (notesTimer !== null) {
-      window.clearTimeout(notesTimer);
-    }
-    notesTimer = window.setTimeout(() => {
-      notesTimer = null;
-      idbSet("notes", notes);
-    }, 400);
-  }
-}
-
-function deleteNote(dateKey: string): void {
-  const prevText = notes[dateKey];
-  setNote(dateKey, "");
-  if (prevText) {
-    showToast("Note deleted", {
-      label: "Undo",
-      onClick: () => setNote(dateKey, prevText),
-    });
-  }
-}
-
 function scheduleSaveTaskGroups(): void {
   if (taskGroupsTimer !== null) {
     window.clearTimeout(taskGroupsTimer);
@@ -1182,11 +1142,6 @@ function deleteTask(id: string): void {
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", () => {
-    if (notesTimer !== null) {
-      window.clearTimeout(notesTimer);
-      notesTimer = null;
-      idbSet("notes", notes);
-    }
     if (tasksTimer !== null) {
       window.clearTimeout(tasksTimer);
       tasksTimer = null;
@@ -1204,10 +1159,6 @@ async function deleteAllData(): Promise<void> {
   if (idbTimer !== null) {
     window.clearTimeout(idbTimer);
     idbTimer = null;
-  }
-  if (notesTimer !== null) {
-    window.clearTimeout(notesTimer);
-    notesTimer = null;
   }
   if (tasksTimer !== null) {
     window.clearTimeout(tasksTimer);
@@ -1228,7 +1179,6 @@ async function deleteAllData(): Promise<void> {
 
   state = createDefaultState();
   settings = { ...DEFAULT_SETTINGS };
-  notes = {};
   tasks = [];
   taskGroups = [{ id: 1, name: "Tasklist", color: 5 }];
   nextTaskGroupId = 2;
@@ -1237,7 +1187,6 @@ async function deleteAllData(): Promise<void> {
 
   await idbSet("state", state);
   await idbSet("settings", settings);
-  await idbSet("notes", notes);
   await idbSet("tasks", tasks);
   await idbSet("task_groups", taskGroups);
 
@@ -1285,9 +1234,6 @@ export function useStore(): StoreView {
     setSetting,
     sheet: currentSheet,
     setSheet,
-    notes,
-    setNote,
-    deleteNote,
     tasks,
     taskGroups,
     addTask,

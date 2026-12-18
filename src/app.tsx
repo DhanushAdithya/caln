@@ -8,11 +8,9 @@ import { Matrix } from "./components/Matrix";
 import { MonthTabs } from "./components/MonthTabs";
 import { MonthGrid } from "./components/MonthGrid";
 import { SimplerView } from "./components/SimplerView";
-import { Notes } from "./components/Notes";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { EditSheet } from "./components/EditSheet";
 import { StatSheet } from "./components/StatSheet";
-import { NotesSheet } from "./components/NotesSheet";
 import { TaskSheet } from "./components/TaskSheet";
 import { Toast } from "./components/Toast";
 import { useStore } from "./state/store";
@@ -51,7 +49,6 @@ export function App() {
       <Header
         onGear={() => ui.setSheet(ui.sheet ? null : "settings")}
         onShare={ui.share}
-        onNotes={() => ui.setSheet(ui.sheet === "notes" ? null : "notes")}
         onTasks={() => ui.setSheet(ui.sheet === "tasks" ? null : "tasks")}
       />
       <main class="wrap">
@@ -98,7 +95,9 @@ export function App() {
                   class={`all-btn${showAll ? " on" : ""}`}
                   onClick={() => setShowAll((v) => !v)}
                   aria-pressed={showAll}
-                  aria-label={showAll ? "Show selected group" : "Show all groups"}
+                  aria-label={
+                    showAll ? "Show selected group" : "Show all groups"
+                  }
                   title={
                     showAll
                       ? "Showing all groups combined (click to switch to single group)"
@@ -110,7 +109,9 @@ export function App() {
                 <button
                   type="button"
                   class={`stat-btn${ui.sheet === "stats" ? " on" : ""}`}
-                  onClick={() => ui.setSheet(ui.sheet === "stats" ? null : "stats")}
+                  onClick={() =>
+                    ui.setSheet(ui.sheet === "stats" ? null : "stats")
+                  }
                   aria-label="Statistics"
                   title="View statistics"
                 >
@@ -245,19 +246,11 @@ export function App() {
             />
           </>
         )}
-
-        <Notes
-          year={selectedDate.y}
-          month={selectedDate.m}
-          day={selectedDate.d}
-          locked={ui.settings.locked}
-        />
       </main>
 
       <SettingsSheet
         open={ui.sheet === "settings"}
         settings={ui.settings}
-        notes={ui.notes}
         tasks={ui.tasks}
         taskGroups={ui.taskGroups}
         groups={ui.groups}
@@ -293,21 +286,6 @@ export function App() {
         activeGroupIndex={ui.sel}
         showAll={showAll}
         color={hex}
-      />
-
-      <NotesSheet
-        open={ui.sheet === "notes"}
-        notes={ui.notes}
-        onClose={() => ui.setSheet(null)}
-        onDeleteNote={ui.deleteNote}
-        onSelectDate={(y, m, d) => {
-          ui.setYear(y);
-          ui.setMonth(m);
-          setSelectedDate({ y, m, d });
-          ui.setSheet(null);
-          const notesEl = document.querySelector(".notes-sec");
-          notesEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }}
       />
 
       <TaskSheet
