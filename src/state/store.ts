@@ -38,6 +38,7 @@ export interface TaskItem {
   done: boolean;
   createdAt: number;
   groupId: number;
+  date?: string;
 }
 
 export interface ToastData {
@@ -90,9 +91,14 @@ export interface StoreView {
   setSheet: (s: Sheet) => void;
   tasks: TaskItem[];
   taskGroups: TaskGroup[];
-  addTask: (text: string, groupId?: number) => void;
+  addTask: (text: string, groupId?: number, date?: string) => void;
   toggleTask: (id: string) => void;
-  updateTask: (id: string, text: string, groupId?: number) => void;
+  updateTask: (
+    id: string,
+    text: string,
+    groupId?: number,
+    date?: string | null,
+  ) => void;
   deleteTask: (id: string) => void;
   createTaskGroup: (name: string, color?: number) => number;
   updateTaskGroup: (
@@ -1078,16 +1084,24 @@ function scheduleSaveTasks(): void {
   }, 400);
 }
 
-function addTask(text: string, groupId?: number): void {
+function normalizeTaskDate(date?: string | null): string | undefined {
+  if (!date) return undefined;
+  const trimmed = date.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : undefined;
+}
+
+function addTask(text: string, groupId?: number, date?: string): void {
   const trimmed = text.trim();
   if (!trimmed) return;
   const targetGroupId = groupId ?? taskGroups[0]?.id ?? 1;
+  const normalizedDate = normalizeTaskDate(date);
   const item: TaskItem = {
     id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     text: trimmed,
     done: false,
     createdAt: Date.now(),
     groupId: targetGroupId,
+    ...(normalizedDate ? { date: normalizedDate } : null),
   };
   tasks = [item, ...tasks];
   scheduleSaveTasks();
@@ -1108,16 +1122,28 @@ function toggleTask(id: string): void {
   notify();
 }
 
-function updateTask(id: string, text: string, groupId?: number): void {
+function updateTask(
+  id: string,
+  text: string,
+  groupId?: number,
+  date?: string | null,
+): void {
   const trimmed = text.trim();
   if (!trimmed) return;
   tasks = tasks.map((t) => {
     if (t.id !== id) return t;
-    return {
+    const nextDate = date !== undefined ? normalizeTaskDate(date) : t.date;
+    const next: TaskItem = {
       ...t,
       text: trimmed,
       groupId: groupId !== undefined ? groupId : t.groupId,
     };
+    if (nextDate) {
+      next.date = nextDate;
+    } else {
+      delete next.date;
+    }
+    return next;
   });
   scheduleSaveTasks();
   notify();

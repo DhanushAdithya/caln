@@ -1,15 +1,36 @@
 import { useState, useMemo } from "preact/hooks";
+import { todayRef } from "../state/dates";
 import { PALETTE, onColor } from "../state/palette";
 import type { TaskItem, TaskGroup } from "../state/store";
+
+function formatTaskDateBadge(dateKey: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return dateKey;
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1;
+  const d = Number(m[3]);
+  const t = todayRef();
+  if (y === t.y && mo === t.m && d === t.d) return "Today";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(y !== t.y ? { year: "numeric" } : null),
+  }).format(new Date(y, mo, d));
+}
 
 export function TaskSheet(props: {
   open: boolean;
   tasks: TaskItem[];
   taskGroups: TaskGroup[];
   onClose: () => void;
-  onAddTask: (text: string, groupId?: number) => void;
+  onAddTask: (text: string, groupId?: number, date?: string) => void;
   onToggleTask: (id: string) => void;
-  onUpdateTask: (id: string, text: string, groupId?: number) => void;
+  onUpdateTask: (
+    id: string,
+    text: string,
+    groupId?: number,
+    date?: string | null,
+  ) => void;
   onDeleteTask: (id: string) => void;
   onCreateTaskGroup: (name: string, color: number) => number;
   onUpdateTaskGroup: (
@@ -23,10 +44,12 @@ export function TaskSheet(props: {
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [managingGroups, setManagingGroups] = useState(false);
   const [newText, setNewText] = useState("");
+  const [newDate, setNewDate] = useState("");
   const [showCompleted, setShowCompleted] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editGroupId, setEditGroupId] = useState<number>(1);
+  const [editDate, setEditDate] = useState("");
 
   // Group creation state
   const [newGroupName, setNewGroupName] = useState("");
@@ -73,8 +96,9 @@ export function TaskSheet(props: {
     if (!val) return;
     const targetGid =
       currentGroupId !== null ? currentGroupId : props.taskGroups[0]?.id || 1;
-    props.onAddTask(val, targetGid);
+    props.onAddTask(val, targetGid, newDate || undefined);
     setNewText("");
+    setNewDate("");
   };
 
   const handleCreateGroup = (e?: Event) => {
@@ -91,12 +115,13 @@ export function TaskSheet(props: {
     setEditingId(task.id);
     setEditText(task.text);
     setEditGroupId(task.groupId ?? props.taskGroups[0]?.id ?? 1);
+    setEditDate(task.date ?? "");
   };
 
   const saveEdit = (id: string) => {
     const val = editText.trim();
     if (val) {
-      props.onUpdateTask(id, val, editGroupId);
+      props.onUpdateTask(id, val, editGroupId, editDate || null);
     }
     setEditingId(null);
   };
@@ -147,14 +172,21 @@ export function TaskSheet(props: {
         </button>
 
         {isEditing ? (
-          <div class="task-edit-wrap">
+          <div
+            class="task-edit-wrap"
+            onFocusOut={(e) => {
+              const next = e.relatedTarget as Node | null;
+              if (!next || !e.currentTarget.contains(next)) {
+                saveEdit(task.id);
+              }
+            }}
+          >
             <input
               type="text"
               class="sh-input task-edit-input"
               value={editText}
               autoFocus
               onInput={(e) => setEditText((e.target as HTMLInputElement).value)}
-              onBlur={() => saveEdit(task.id)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -165,39 +197,72 @@ export function TaskSheet(props: {
                 }
               }}
             />
-            {props.taskGroups.length > 1 && (
-              <select
-                class="task-group-select"
-                value={editGroupId}
-                onChange={(e) =>
-                  setEditGroupId(
-                    parseInt((e.target as HTMLSelectElement).value, 10),
-                  )
+            <div class="task-edit-meta">
+              <input
+                type="date"
+                class="task-date-input"
+                aria-label="Task date"
+                value={editDate}
+                onInput={(e) =>
+                  setEditDate((e.target as HTMLInputElement).value)
                 }
-              >
-                {props.taskGroups.map((tg) => (
-                  <option key={tg.id} value={tg.id}>
-                    {tg.name}
-                  </option>
-                ))}
-              </select>
-            )}
+              />
+              {editDate && (
+                <button
+                  type="button"
+                  class="task-date-clear"
+                  aria-label="Clear date"
+                  title="Clear date"
+                  onClick={() => setEditDate("")}
+                >
+                  ×
+                </button>
+              )}
+              {props.taskGroups.length > 1 && (
+                <select
+                  class="task-group-select"
+                  value={editGroupId}
+                  onChange={(e) =>
+                    setEditGroupId(
+                      parseInt((e.target as HTMLSelectElement).value, 10),
+                    )
+                  }
+                >
+                  {props.taskGroups.map((tg) => (
+                    <option key={tg.id} value={tg.id}>
+                      {tg.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
         ) : (
-          <span
-            class={`task-text${task.done ? " task-done" : ""}`}
-            style={
-              task.done
-                ? {
-                    textDecorationColor: groupColor,
-                  }
-                : undefined
-            }
+          <div
+            class="task-text-wrap"
             title="Click to edit"
             onClick={() => startEdit(task)}
           >
-            {task.text}
-          </span>
+            <span
+              class={`task-text${task.done ? " task-done" : ""}`}
+              style={
+                task.done
+                  ? {
+                      textDecorationColor: groupColor,
+                    }
+                  : undefined
+              }
+            >
+              {task.text}
+            </span>
+            {task.date && (
+              <span
+                class={`task-date-badge${formatTaskDateBadge(task.date) === "Today" ? " is-today" : ""}`}
+              >
+                {formatTaskDateBadge(task.date)}
+              </span>
+            )}
+          </div>
         )}
 
         <button
@@ -464,6 +529,16 @@ export function TaskSheet(props: {
                     value={newText}
                     onInput={(e) =>
                       setNewText((e.target as HTMLInputElement).value)
+                    }
+                  />
+                  <input
+                    type="date"
+                    class="task-date-input task-add-date"
+                    aria-label="Task date (optional)"
+                    title="Task date (optional)"
+                    value={newDate}
+                    onInput={(e) =>
+                      setNewDate((e.target as HTMLInputElement).value)
                     }
                   />
                   <button

@@ -8,6 +8,7 @@ import { Matrix } from "./components/Matrix";
 import { MonthTabs } from "./components/MonthTabs";
 import { MonthGrid } from "./components/MonthGrid";
 import { SimplerView } from "./components/SimplerView";
+import { OpenTasks } from "./components/OpenTasks";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { EditSheet } from "./components/EditSheet";
 import { StatSheet } from "./components/StatSheet";
@@ -224,6 +225,16 @@ export function App() {
             />
           </>
         )}
+        <OpenTasks
+          year={selectedDate.y}
+          month={selectedDate.m}
+          day={selectedDate.d}
+          tasks={ui.tasks}
+          taskGroups={ui.taskGroups}
+          locked={ui.settings.locked}
+          onToggleTask={ui.toggleTask}
+          onOpenTasks={() => ui.setSheet("tasks")}
+        />
       </main>
 
       <SettingsSheet
