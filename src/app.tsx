@@ -253,6 +253,13 @@ export function App() {
         isSharedTemp={ui.isSharedTemp}
         onSaveShared={ui.saveSharedToLocal}
         onDiscardShared={ui.discardShared}
+        syncConfig={ui.syncConfig}
+        syncStatus={ui.syncStatus}
+        syncError={ui.syncError}
+        onSetupSync={ui.setupSync}
+        onPairSync={ui.pairSync}
+        onSyncNow={ui.syncNow}
+        onDisconnectSync={ui.disconnectSync}
       />
 
       <EditSheet

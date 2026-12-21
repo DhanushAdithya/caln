@@ -23,6 +23,19 @@ import { idbClear, idbDelete, idbGet, idbSet } from "./db";
 import { dayOfMonth, monthOfYear, todayRef } from "./dates";
 import { PALETTE } from "./palette";
 import { triggerFeedback } from "../ui/feedback";
+import {
+  createSyncConfig,
+  decryptPayload,
+  encryptPayload,
+  fetchRemoteSnapshot,
+  loadSyncConfig,
+  openSyncSocket,
+  pairFromCode,
+  putRemoteSnapshot,
+  saveSyncConfig,
+  type SyncConfig,
+  type SyncStatus,
+} from "./sync";
 
 export type Sheet = null | "settings" | "groups" | "stats" | "tasks";
 
@@ -141,6 +154,13 @@ export interface StoreView {
   exportJson: () => string;
   importJson: (raw: string) => boolean;
   deleteAllData: () => Promise<void>;
+  syncConfig: SyncConfig | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  setupSync: (serverUrl: string, passphrase: string) => Promise<SyncConfig>;
+  pairSync: (pairingCode: string, passphrase: string) => Promise<void>;
+  syncNow: () => Promise<void>;
+  disconnectSync: () => void;
 }
 
 function createDefaultState(): State {
@@ -162,6 +182,15 @@ function createDefaultState(): State {
   };
 }
 
+interface SyncPayload {
+  v: 1;
+  state: State;
+  settings: Settings;
+  taskGroups: TaskGroup[];
+  tasks: TaskItem[];
+  updatedAt: number;
+}
+
 let state: State = createDefaultState();
 let settings: Settings = { ...DEFAULT_SETTINGS };
 let tasks: TaskItem[] = [];
@@ -169,6 +198,13 @@ let tasksTimer: number | null = null;
 let taskGroups: TaskGroup[] = [{ id: 1, name: "Tasklist", color: 5 }];
 let nextTaskGroupId = 2;
 let taskGroupsTimer: number | null = null;
+let dataUpdatedAt = 0;
+let syncConfig: SyncConfig | null = null;
+let syncStatus: SyncStatus = "off";
+let syncError: string | null = null;
+let syncSocket: WebSocket | null = null;
+let syncPushTimer: number | null = null;
+let syncInFlight = false;
 let currentSheet: Sheet = null;
 let currentToast: ToastData | null = null;
 let toastTimer: number | null = null;
@@ -235,8 +271,299 @@ function removeHash(): void {
   }
 }
 
+function markDirtyAndScheduleSync(): void {
+  dataUpdatedAt = Date.now();
+  void idbSet("updated_at", dataUpdatedAt);
+  if (!syncConfig || isSharedTemp) return;
+  if (syncPushTimer !== null) window.clearTimeout(syncPushTimer);
+  syncPushTimer = window.setTimeout(() => {
+    syncPushTimer = null;
+    void pushSync();
+  }, 1200);
+}
+
+function buildSyncPayload(): SyncPayload {
+  return {
+    v: 1,
+    state,
+    settings,
+    taskGroups,
+    tasks,
+    updatedAt: dataUpdatedAt,
+  };
+}
+
+function applyRemotePayload(remote: SyncPayload): void {
+  if (remote.state && Array.isArray(remote.state.groups)) {
+    const today = todayRef();
+    const validGroups = remote.state.groups.filter(
+      (g): g is Group =>
+        Boolean(g) &&
+        typeof g.id === "number" &&
+        typeof g.name === "string" &&
+        typeof g.color === "number" &&
+        Boolean(g.years && typeof g.years === "object"),
+    );
+    if (validGroups.length > 0) {
+      state = {
+        v: typeof remote.state.v === "number" ? remote.state.v : 1,
+        nextGroupId:
+          typeof remote.state.nextGroupId === "number" &&
+          remote.state.nextGroupId > 0
+            ? remote.state.nextGroupId
+            : Math.max(0, ...validGroups.map((g) => g.id)) + 1,
+        groups: validGroups,
+        active:
+          typeof remote.state.active === "number" &&
+          validGroups.some((g) => g.id === remote.state.active)
+            ? remote.state.active
+            : validGroups[0].id,
+        year:
+          typeof remote.state.year === "number" ? remote.state.year : today.y,
+        month:
+          typeof remote.state.month === "number" &&
+          remote.state.month >= 0 &&
+          remote.state.month <= 11
+            ? remote.state.month
+            : today.m,
+      };
+      void idbSet("state", state);
+    }
+  }
+
+  if (remote.settings && typeof remote.settings === "object") {
+    settings = normalizeSettings(remote.settings);
+    applyTheme(settings.theme);
+    try {
+      localStorage.setItem("caln_locked", String(settings.locked));
+    } catch {}
+    void idbSet("settings", settings);
+  }
+
+  if (Array.isArray(remote.taskGroups) && remote.taskGroups.length > 0) {
+    taskGroups = remote.taskGroups;
+    nextTaskGroupId = Math.max(1, ...taskGroups.map((g) => g.id)) + 1;
+    void idbSet("task_groups", taskGroups);
+  }
+
+  if (Array.isArray(remote.tasks)) {
+    const defaultGid = taskGroups[0]?.id ?? 1;
+    tasks = remote.tasks.map((t) => ({
+      ...t,
+      groupId: t.groupId ?? defaultGid,
+    }));
+    void idbSet("tasks", tasks);
+  }
+
+  dataUpdatedAt =
+    typeof remote.updatedAt === "number" && Number.isFinite(remote.updatedAt)
+      ? remote.updatedAt
+      : Date.now();
+  void idbSet("updated_at", dataUpdatedAt);
+}
+
+function closeSyncSocket(): void {
+  if (syncSocket) {
+    try {
+      syncSocket.close();
+    } catch {}
+    syncSocket = null;
+  }
+}
+
+function connectSyncSocket(): void {
+  closeSyncSocket();
+  if (!syncConfig) return;
+  syncSocket = openSyncSocket(syncConfig, (remoteVersion) => {
+    if (syncConfig && remoteVersion > syncConfig.version) {
+      void syncNow();
+    }
+  });
+}
+
+async function pushSync(): Promise<void> {
+  if (!syncConfig || syncInFlight || isSharedTemp) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    syncStatus = "offline";
+    notify();
+    return;
+  }
+  syncInFlight = true;
+  syncStatus = "syncing";
+  syncError = null;
+  notify();
+
+  try {
+    const cfg = syncConfig;
+    const { ciphertext, iv } = await encryptPayload(cfg, buildSyncPayload());
+    const res = await putRemoteSnapshot(cfg, cfg.version, ciphertext, iv);
+
+    if (res.ok) {
+      syncConfig = {
+        ...cfg,
+        version: res.version,
+        lastSyncedAt: res.updatedAt,
+      };
+      saveSyncConfig(syncConfig);
+      syncStatus = "synced";
+    } else if (res.conflict.ciphertext && res.conflict.iv) {
+      const remote = await decryptPayload<SyncPayload>(
+        cfg,
+        res.conflict.ciphertext,
+        res.conflict.iv,
+      );
+      if ((remote.updatedAt ?? 0) >= dataUpdatedAt) {
+        applyRemotePayload(remote);
+        syncConfig = {
+          ...cfg,
+          version: res.conflict.version,
+          lastSyncedAt: res.conflict.updatedAt ?? Date.now(),
+        };
+        saveSyncConfig(syncConfig);
+        syncStatus = "synced";
+      } else {
+        const enc = await encryptPayload(cfg, buildSyncPayload());
+        const retry = await putRemoteSnapshot(
+          cfg,
+          res.conflict.version,
+          enc.ciphertext,
+          enc.iv,
+        );
+        if (retry.ok) {
+          syncConfig = {
+            ...cfg,
+            version: retry.version,
+            lastSyncedAt: retry.updatedAt,
+          };
+          saveSyncConfig(syncConfig);
+          syncStatus = "synced";
+        } else {
+          syncStatus = "error";
+          syncError = "Conflict — try Sync now";
+        }
+      }
+    }
+  } catch (err) {
+    syncStatus =
+      typeof navigator !== "undefined" && !navigator.onLine
+        ? "offline"
+        : "error";
+    syncError = err instanceof Error ? err.message : "Sync failed";
+  } finally {
+    syncInFlight = false;
+    notify();
+  }
+}
+
+async function syncNow(): Promise<void> {
+  if (!syncConfig || syncInFlight || isSharedTemp) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    syncStatus = "offline";
+    notify();
+    return;
+  }
+  syncInFlight = true;
+  syncStatus = "syncing";
+  syncError = null;
+  notify();
+
+  try {
+    const cfg = syncConfig;
+    const remote = await fetchRemoteSnapshot(cfg);
+    if (remote.ciphertext && remote.iv) {
+      const decrypted = await decryptPayload<SyncPayload>(
+        cfg,
+        remote.ciphertext,
+        remote.iv,
+      );
+      if ((decrypted.updatedAt ?? 0) >= dataUpdatedAt) {
+        applyRemotePayload(decrypted);
+        syncConfig = {
+          ...cfg,
+          version: remote.version,
+          lastSyncedAt: remote.updatedAt ?? Date.now(),
+        };
+        saveSyncConfig(syncConfig);
+        syncStatus = "synced";
+        return;
+      }
+    }
+
+    const { ciphertext, iv } = await encryptPayload(cfg, buildSyncPayload());
+    const put = await putRemoteSnapshot(cfg, remote.version, ciphertext, iv);
+    if (put.ok) {
+      syncConfig = {
+        ...cfg,
+        version: put.version,
+        lastSyncedAt: put.updatedAt,
+      };
+      saveSyncConfig(syncConfig);
+      syncStatus = "synced";
+    } else {
+      syncStatus = "error";
+      syncError = "Conflict — try again";
+    }
+  } catch (err) {
+    syncStatus =
+      typeof navigator !== "undefined" && !navigator.onLine
+        ? "offline"
+        : "error";
+    syncError = err instanceof Error ? err.message : "Sync failed";
+  } finally {
+    syncInFlight = false;
+    notify();
+  }
+}
+
+async function setupSync(
+  serverUrl: string,
+  passphrase: string,
+): Promise<SyncConfig> {
+  const cfg = await createSyncConfig(serverUrl, passphrase);
+  syncConfig = cfg;
+  saveSyncConfig(cfg);
+  syncStatus = "idle";
+  syncError = null;
+  notify();
+  await syncNow();
+  connectSyncSocket();
+  showToast("Sync enabled");
+  return cfg;
+}
+
+async function pairSync(
+  pairingCode: string,
+  passphrase: string,
+): Promise<void> {
+  const cfg = await pairFromCode(pairingCode, passphrase);
+  syncConfig = cfg;
+  saveSyncConfig(cfg);
+  dataUpdatedAt = 0;
+  syncStatus = "idle";
+  syncError = null;
+  notify();
+  await syncNow();
+  connectSyncSocket();
+  showToast("Device paired & synced");
+}
+
+function disconnectSync(): void {
+  if (syncPushTimer !== null) {
+    window.clearTimeout(syncPushTimer);
+    syncPushTimer = null;
+  }
+  closeSyncSocket();
+  syncConfig = null;
+  syncStatus = "off";
+  syncError = null;
+  saveSyncConfig(null);
+  notify();
+  showToast("Sync disconnected");
+}
+
 function scheduleIdbSave(targetState: State): void {
   if (typeof window === "undefined" || isSharedTemp) return;
+  markDirtyAndScheduleSync();
   if (idbTimer !== null) {
     window.clearTimeout(idbTimer);
   }
@@ -409,6 +736,11 @@ export function initStore(): Promise<void> {
       localStorage.removeItem("notes");
     } catch {}
 
+    const savedUpdatedAt = await idbGet<number>("updated_at");
+    if (typeof savedUpdatedAt === "number" && Number.isFinite(savedUpdatedAt)) {
+      dataUpdatedAt = savedUpdatedAt;
+    }
+
     const savedTaskGroups = await idbGet<TaskGroup[]>("task_groups");
     if (
       savedTaskGroups &&
@@ -481,6 +813,13 @@ export function initStore(): Promise<void> {
         },
         0,
       );
+    }
+
+    syncConfig = loadSyncConfig();
+    if (syncConfig && !isShared) {
+      syncStatus = "idle";
+      connectSyncSocket();
+      void syncNow();
     }
 
     notify();
@@ -1018,9 +1357,11 @@ function setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void {
   }
   notify();
   idbSet("settings", settings);
+  markDirtyAndScheduleSync();
 }
 
 function scheduleSaveTaskGroups(): void {
+  markDirtyAndScheduleSync();
   if (taskGroupsTimer !== null) {
     window.clearTimeout(taskGroupsTimer);
   }
@@ -1077,6 +1418,7 @@ function deleteTaskGroup(id: number): void {
 }
 
 function scheduleSaveTasks(): void {
+  markDirtyAndScheduleSync();
   if (tasksTimer !== null) {
     window.clearTimeout(tasksTimer);
   }
@@ -1324,6 +1666,7 @@ function importJson(raw: string): boolean {
 
     isSharedTemp = false;
     removeHash();
+    markDirtyAndScheduleSync();
     triggerFeedback(settings, "on");
     notify();
     showToast("Backup restored");
@@ -1355,6 +1698,8 @@ async function deleteAllData(): Promise<void> {
   } catch {}
 
   removeHash();
+  disconnectSync();
+  dataUpdatedAt = 0;
 
   state = createDefaultState();
   settings = { ...DEFAULT_SETTINGS };
@@ -1440,5 +1785,12 @@ export function useStore(): StoreView {
     exportJson,
     importJson,
     deleteAllData,
+    syncConfig,
+    syncStatus,
+    syncError,
+    setupSync,
+    pairSync,
+    syncNow,
+    disconnectSync,
   };
 }
