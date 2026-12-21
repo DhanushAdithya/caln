@@ -60,9 +60,9 @@ export function OpenTasks(props: {
       }).format(new Date(props.year, props.month, props.day))}`;
 
   const renderRow = (task: TaskItem, keyPrefix: string) => {
-    const g = groupMap.get(task.groupId) ?? props.taskGroups[0];
-    const groupColor = g ? PALETTE[g.color] : PALETTE[0];
-    const checkColor = onColor(groupColor);
+    const g = task.groupId !== null ? groupMap.get(task.groupId) : undefined;
+    const groupColor = g ? PALETTE[g.color] : "var(--muted)";
+    const checkColor = g ? onColor(groupColor) : "var(--bg)";
     const badge = task.date ? formatDateBadge(task.date) : null;
     const todayKey = `${today.y}-${pad2(today.m + 1)}-${pad2(today.d)}`;
     const isOverdue = Boolean(task.date && !task.done && task.date < todayKey);

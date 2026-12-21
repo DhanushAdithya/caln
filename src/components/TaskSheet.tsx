@@ -23,12 +23,12 @@ export function TaskSheet(props: {
   tasks: TaskItem[];
   taskGroups: TaskGroup[];
   onClose: () => void;
-  onAddTask: (text: string, groupId?: number, date?: string) => void;
+  onAddTask: (text: string, groupId?: number | null, date?: string) => void;
   onToggleTask: (id: string) => void;
   onUpdateTask: (
     id: string,
     text: string,
-    groupId?: number,
+    groupId?: number | null,
     date?: string | null,
   ) => void;
   onDeleteTask: (id: string) => void;
@@ -41,14 +41,17 @@ export function TaskSheet(props: {
 }) {
   if (!props.open) return null;
 
-  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<
+    number | "untagged" | null
+  >(null);
   const [managingGroups, setManagingGroups] = useState(false);
   const [newText, setNewText] = useState("");
   const [newDate, setNewDate] = useState("");
+  const [newGroupId, setNewGroupId] = useState<number | null>(null);
   const [showCompleted, setShowCompleted] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
-  const [editGroupId, setEditGroupId] = useState<number>(1);
+  const [editGroupId, setEditGroupId] = useState<number | null>(null);
   const [editDate, setEditDate] = useState("");
 
   // Group creation state
@@ -66,16 +69,21 @@ export function TaskSheet(props: {
     return map;
   }, [props.taskGroups]);
 
-  // Fallback to null (All) or first group if selectedGroupId is deleted
+  // Fallback to null (All) if selected group is deleted
   const currentGroupId =
-    selectedGroupId !== null && !groupMap.has(selectedGroupId)
+    typeof selectedGroupId === "number" && !groupMap.has(selectedGroupId)
       ? null
       : selectedGroupId;
 
   const filteredTasks = useMemo(() => {
     if (currentGroupId === null) return props.tasks;
+    if (currentGroupId === "untagged") {
+      return props.tasks.filter(
+        (t) => t.groupId === null || !groupMap.has(t.groupId),
+      );
+    }
     return props.tasks.filter((t) => t.groupId === currentGroupId);
-  }, [props.tasks, currentGroupId]);
+  }, [props.tasks, currentGroupId, groupMap]);
 
   const { activeTasks, completedTasks } = useMemo(() => {
     const active: TaskItem[] = [];
@@ -94,9 +102,9 @@ export function TaskSheet(props: {
     if (e) e.preventDefault();
     const val = newText.trim();
     if (!val) return;
-    const targetGid =
-      currentGroupId !== null ? currentGroupId : props.taskGroups[0]?.id || 1;
-    props.onAddTask(val, targetGid, newDate || undefined);
+    const validGroupId =
+      newGroupId !== null && groupMap.has(newGroupId) ? newGroupId : null;
+    props.onAddTask(val, validGroupId, newDate || undefined);
     setNewText("");
     setNewDate("");
   };
@@ -114,7 +122,9 @@ export function TaskSheet(props: {
   const startEdit = (task: TaskItem) => {
     setEditingId(task.id);
     setEditText(task.text);
-    setEditGroupId(task.groupId ?? props.taskGroups[0]?.id ?? 1);
+    setEditGroupId(
+      task.groupId !== null && groupMap.has(task.groupId) ? task.groupId : null,
+    );
     setEditDate(task.date ?? "");
   };
 
@@ -127,13 +137,20 @@ export function TaskSheet(props: {
   };
 
   const activeGroup =
-    currentGroupId !== null ? groupMap.get(currentGroupId) : null;
+    typeof currentGroupId === "number" ? groupMap.get(currentGroupId) : null;
+
+  const selectedAddGroup =
+    newGroupId !== null ? groupMap.get(newGroupId) : null;
+
+  const untaggedCount = props.tasks.filter(
+    (t) => !t.done && (t.groupId === null || !groupMap.has(t.groupId)),
+  ).length;
 
   const renderTaskRow = (task: TaskItem) => {
     const isEditing = editingId === task.id;
-    const g = groupMap.get(task.groupId) ?? props.taskGroups[0];
-    const groupColor = g ? PALETTE[g.color] : PALETTE[0];
-    const checkIconColor = onColor(groupColor);
+    const g = task.groupId !== null ? groupMap.get(task.groupId) : undefined;
+    const groupColor = g ? PALETTE[g.color] : "var(--muted)";
+    const checkIconColor = g ? onColor(groupColor) : "var(--bg)";
 
     return (
       <div key={task.id} class="task-row">
@@ -218,23 +235,22 @@ export function TaskSheet(props: {
                   ×
                 </button>
               )}
-              {props.taskGroups.length > 1 && (
-                <select
-                  class="task-group-select"
-                  value={editGroupId}
-                  onChange={(e) =>
-                    setEditGroupId(
-                      parseInt((e.target as HTMLSelectElement).value, 10),
-                    )
-                  }
-                >
-                  {props.taskGroups.map((tg) => (
-                    <option key={tg.id} value={tg.id}>
-                      {tg.name}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <select
+                class="task-group-select"
+                aria-label="Task group"
+                value={editGroupId === null ? "" : String(editGroupId)}
+                onChange={(e) => {
+                  const raw = (e.target as HTMLSelectElement).value;
+                  setEditGroupId(raw ? parseInt(raw, 10) : null);
+                }}
+              >
+                <option value="">Untagged</option>
+                {props.taskGroups.map((tg) => (
+                  <option key={tg.id} value={String(tg.id)}>
+                    {tg.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         ) : (
@@ -472,6 +488,16 @@ export function TaskSheet(props: {
                       {props.tasks.filter((t) => !t.done).length}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    class={`task-tab${currentGroupId === "untagged" ? " on" : ""}`}
+                    onClick={() => {
+                      setSelectedGroupId("untagged");
+                      setNewGroupId(null);
+                    }}
+                  >
+                    Untagged <span class="task-tab-count">{untaggedCount}</span>
+                  </button>
                   {props.taskGroups.map((g) => {
                     const count = props.tasks.filter(
                       (t) => t.groupId === g.id && !t.done,
@@ -481,7 +507,10 @@ export function TaskSheet(props: {
                         key={g.id}
                         type="button"
                         class={`task-tab${currentGroupId === g.id ? " on" : ""}`}
-                        onClick={() => setSelectedGroupId(g.id)}
+                        onClick={() => {
+                          setSelectedGroupId(g.id);
+                          setNewGroupId(g.id);
+                        }}
                       >
                         <span
                           class="task-tab-dot"
@@ -519,34 +548,24 @@ export function TaskSheet(props: {
               {/* Task add input */}
               <form class="task-add-form" onSubmit={handleAdd}>
                 <div class="task-add-input-wrap">
-                  {activeGroup && (
+                  {selectedAddGroup && (
                     <span
                       class="task-add-group-dot"
-                      style={{ background: PALETTE[activeGroup.color] }}
-                      title={`Adding to ${activeGroup.name}`}
+                      style={{ background: PALETTE[selectedAddGroup.color] }}
+                      title={`Adding to ${selectedAddGroup.name}`}
                     />
                   )}
                   <input
                     type="text"
                     class="sh-input task-add-input"
                     placeholder={
-                      activeGroup
-                        ? `Add a task to ${activeGroup.name}...`
-                        : "Add a task..."
+                      selectedAddGroup
+                        ? `Add a task to ${selectedAddGroup.name}...`
+                        : "Add an untagged task..."
                     }
                     value={newText}
                     onInput={(e) =>
                       setNewText((e.target as HTMLInputElement).value)
-                    }
-                  />
-                  <input
-                    type="date"
-                    class="task-date-input task-add-date"
-                    aria-label="Task date (optional)"
-                    title="Task date (optional)"
-                    value={newDate}
-                    onInput={(e) =>
-                      setNewDate((e.target as HTMLInputElement).value)
                     }
                   />
                   <button
@@ -571,6 +590,51 @@ export function TaskSheet(props: {
                     </svg>
                   </button>
                 </div>
+                <div class="task-add-meta">
+                  <div class="task-date-wrap">
+                    <input
+                      type="date"
+                      class="task-date-input"
+                      aria-label="Task date (optional)"
+                      title="Task date (optional)"
+                      value={newDate}
+                      onInput={(e) =>
+                        setNewDate((e.target as HTMLInputElement).value)
+                      }
+                    />
+                    {newDate && (
+                      <button
+                        type="button"
+                        class="task-date-clear"
+                        aria-label="Clear date"
+                        title="Clear date"
+                        onClick={() => setNewDate("")}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    class="task-group-select task-add-group-select"
+                    aria-label="Task group"
+                    value={
+                      newGroupId !== null && groupMap.has(newGroupId)
+                        ? String(newGroupId)
+                        : ""
+                    }
+                    onChange={(e) => {
+                      const raw = (e.target as HTMLSelectElement).value;
+                      setNewGroupId(raw ? parseInt(raw, 10) : null);
+                    }}
+                  >
+                    <option value="">Untagged</option>
+                    {props.taskGroups.map((tg) => (
+                      <option key={tg.id} value={String(tg.id)}>
+                        {tg.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </form>
 
               <div class="task-list">
@@ -578,7 +642,9 @@ export function TaskSheet(props: {
                   <div class="sh-empty">
                     {currentGroupId === null
                       ? "No tasks yet"
-                      : `No tasks in ${activeGroup?.name || "this group"}`}
+                      : currentGroupId === "untagged"
+                        ? "No untagged tasks"
+                        : `No tasks in ${activeGroup?.name || "this group"}`}
                   </div>
                 )}
                 {activeTasks.map(renderTaskRow)}

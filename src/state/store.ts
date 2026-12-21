@@ -50,7 +50,7 @@ export interface TaskItem {
   text: string;
   done: boolean;
   createdAt: number;
-  groupId: number;
+  groupId: number | null;
   date?: string;
 }
 
@@ -104,12 +104,12 @@ export interface StoreView {
   setSheet: (s: Sheet) => void;
   tasks: TaskItem[];
   taskGroups: TaskGroup[];
-  addTask: (text: string, groupId?: number, date?: string) => void;
+  addTask: (text: string, groupId?: number | null, date?: string) => void;
   toggleTask: (id: string) => void;
   updateTask: (
     id: string,
     text: string,
-    groupId?: number,
+    groupId?: number | null,
     date?: string | null,
   ) => void;
   deleteTask: (id: string) => void;
@@ -503,10 +503,9 @@ function applyRemotePayload(remote: SyncPayload): void {
   }
 
   if (Array.isArray(remote.tasks)) {
-    const defaultGid = taskGroups[0]?.id ?? 1;
     tasks = remote.tasks.map((t) => ({
       ...t,
-      groupId: t.groupId ?? defaultGid,
+      groupId: typeof t.groupId === "number" ? t.groupId : null,
     }));
     void idbSet("tasks", tasks);
   }
@@ -1603,10 +1602,11 @@ function normalizeTaskDate(date?: string | null): string | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : undefined;
 }
 
-function addTask(text: string, groupId?: number, date?: string): void {
+function addTask(text: string, groupId?: number | null, date?: string): void {
   const trimmed = text.trim();
   if (!trimmed) return;
-  const targetGroupId = groupId ?? taskGroups[0]?.id ?? 1;
+  const targetGroupId =
+    groupId === null ? null : typeof groupId === "number" ? groupId : null;
   const normalizedDate = normalizeTaskDate(date);
   const item: TaskItem = {
     id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1638,7 +1638,7 @@ function toggleTask(id: string): void {
 function updateTask(
   id: string,
   text: string,
-  groupId?: number,
+  groupId?: number | null,
   date?: string | null,
 ): void {
   const trimmed = text.trim();

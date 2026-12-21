@@ -1317,13 +1317,15 @@ button:focus-visible,
 .task-add-form {
   position: relative;
   display: flex;
-  align-items: center;
-  padding: 10px 0 6px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 8px;
 }
 .task-add-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 6px;
   width: 100%;
 }
 .task-add-group-dot {
@@ -1336,31 +1338,45 @@ button:focus-visible,
   z-index: 1;
 }
 .task-add-input {
-  width: 100%;
-  padding-right: 36px;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
 }
 .task-add-input-wrap:has(.task-add-group-dot) .task-add-input {
   padding-left: 24px;
 }
 .task-add-btn {
-  position: absolute;
-  right: 4px;
+  flex: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
   color: var(--muted);
-  background: transparent;
+  background: var(--cell-dim);
   transition:
     color 0.1s,
-    background 0.1s;
+    background 0.1s,
+    border-color 0.1s;
 }
 .task-add-btn:hover:not(:disabled) {
   color: var(--text);
-  background: var(--cell);
+  background: var(--hover);
+  border-color: var(--text);
 }
 .task-add-btn:disabled {
-  opacity: 0.3;
+  opacity: 0.35;
+}
+.task-add-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.task-date-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .task-list {
   display: flex;
@@ -1422,12 +1438,17 @@ button:focus-visible,
   padding: 4px 6px;
 }
 .task-group-select {
-  background: var(--surface);
+  appearance: none;
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b909a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
   color: var(--text);
   border: 1px solid var(--line);
   font-size: 12px;
-  padding: 4px 6px;
+  padding: 4px 28px 4px 10px;
   font-family: inherit;
+  cursor: pointer;
 }
 .task-manage-view {
   display: flex;
@@ -1854,9 +1875,8 @@ button:focus-visible,
   font-variant-numeric: tabular-nums;
   flex: none;
 }
-.task-add-date {
-  height: 36px;
-  max-width: 132px;
+.task-add-group-select {
+  height: 32px;
 }
 .task-edit-meta {
   display: flex;
