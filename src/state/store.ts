@@ -138,6 +138,8 @@ export interface StoreView {
   isSharedTemp: boolean;
   saveSharedToLocal: () => void;
   discardShared: () => Promise<void>;
+  exportJson: () => string;
+  importJson: (raw: string) => boolean;
   deleteAllData: () => Promise<void>;
 }
 
@@ -1181,6 +1183,157 @@ if (typeof window !== "undefined") {
   });
 }
 
+function exportJson(): string {
+  return JSON.stringify(
+    {
+      version: 1,
+      app: "caln",
+      exportedAt: new Date().toISOString(),
+      settings,
+      state,
+      taskGroups,
+      tasks,
+    },
+    null,
+    2,
+  );
+}
+
+function importJson(raw: string): boolean {
+  try {
+    const parsed = JSON.parse(raw) as {
+      settings?: Partial<Settings>;
+      state?: Partial<State>;
+      groups?: Group[];
+      taskGroups?: TaskGroup[];
+      tasks?: TaskItem[];
+    };
+    if (!parsed || typeof parsed !== "object") {
+      showToast("Invalid backup file");
+      return false;
+    }
+
+    const incomingState = parsed.state;
+    const hasGroups =
+      (incomingState &&
+        Array.isArray(incomingState.groups) &&
+        incomingState.groups.length > 0) ||
+      (Array.isArray(parsed.groups) && parsed.groups.length > 0);
+    const hasTasks = Array.isArray(parsed.tasks);
+    const hasTaskGroups = Array.isArray(parsed.taskGroups);
+    const hasSettings = parsed.settings && typeof parsed.settings === "object";
+
+    if (!hasGroups && !hasTasks && !hasTaskGroups && !hasSettings) {
+      showToast("Invalid backup file");
+      return false;
+    }
+
+    if (incomingState && Array.isArray(incomingState.groups)) {
+      const today = todayRef();
+      const validGroups = incomingState.groups.filter(
+        (g): g is Group =>
+          Boolean(g) &&
+          typeof g.id === "number" &&
+          typeof g.name === "string" &&
+          typeof g.color === "number" &&
+          Boolean(g.years && typeof g.years === "object"),
+      );
+      if (validGroups.length > 0) {
+        const nextGroupId =
+          typeof incomingState.nextGroupId === "number" &&
+          incomingState.nextGroupId > 0
+            ? incomingState.nextGroupId
+            : Math.max(0, ...validGroups.map((g) => g.id)) + 1;
+        state = {
+          v: typeof incomingState.v === "number" ? incomingState.v : 1,
+          nextGroupId,
+          groups: validGroups,
+          active:
+            typeof incomingState.active === "number" &&
+            validGroups.some((g) => g.id === incomingState.active)
+              ? incomingState.active
+              : validGroups[0].id,
+          year:
+            typeof incomingState.year === "number"
+              ? incomingState.year
+              : today.y,
+          month:
+            typeof incomingState.month === "number" &&
+            incomingState.month >= 0 &&
+            incomingState.month <= 11
+              ? incomingState.month
+              : today.m,
+        };
+        void idbSet("state", state);
+      }
+    }
+
+    if (hasSettings) {
+      settings = normalizeSettings(parsed.settings);
+      applyTheme(settings.theme);
+      try {
+        localStorage.setItem("caln_locked", String(settings.locked));
+      } catch {}
+      void idbSet("settings", settings);
+    }
+
+    if (Array.isArray(parsed.taskGroups) && parsed.taskGroups.length > 0) {
+      const validTaskGroups = parsed.taskGroups.filter(
+        (g): g is TaskGroup =>
+          Boolean(g) &&
+          typeof g.id === "number" &&
+          typeof g.name === "string" &&
+          typeof g.color === "number",
+      );
+      if (validTaskGroups.length > 0) {
+        taskGroups = validTaskGroups;
+        nextTaskGroupId = Math.max(1, ...taskGroups.map((g) => g.id)) + 1;
+        void idbSet("task_groups", taskGroups);
+      }
+    }
+
+    if (Array.isArray(parsed.tasks)) {
+      const defaultGid = taskGroups[0]?.id ?? 1;
+      const validGids = new Set(taskGroups.map((g) => g.id));
+      tasks = parsed.tasks
+        .filter(
+          (t): t is TaskItem =>
+            Boolean(t) &&
+            typeof t.id === "string" &&
+            typeof t.text === "string" &&
+            typeof t.done === "boolean",
+        )
+        .map((t) => ({
+          id: t.id,
+          text: t.text,
+          done: t.done,
+          createdAt:
+            typeof t.createdAt === "number" && Number.isFinite(t.createdAt)
+              ? t.createdAt
+              : Date.now(),
+          groupId:
+            typeof t.groupId === "number" && validGids.has(t.groupId)
+              ? t.groupId
+              : defaultGid,
+          ...(typeof t.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.date)
+            ? { date: t.date }
+            : null),
+        }));
+      void idbSet("tasks", tasks);
+    }
+
+    isSharedTemp = false;
+    removeHash();
+    triggerFeedback(settings, "on");
+    notify();
+    showToast("Backup restored");
+    return true;
+  } catch {
+    showToast("Invalid backup file");
+    return false;
+  }
+}
+
 async function deleteAllData(): Promise<void> {
   if (idbTimer !== null) {
     window.clearTimeout(idbTimer);
@@ -1284,6 +1437,8 @@ export function useStore(): StoreView {
     isSharedTemp,
     saveSharedToLocal,
     discardShared,
+    exportJson,
+    importJson,
     deleteAllData,
   };
 }

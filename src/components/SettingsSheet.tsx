@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "preact/hooks";
+import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import type { LayoutMode, Settings, ThemeName } from "../state/settings";
 import type { Group } from "../state/hash";
 import type { TaskItem, TaskGroup } from "../state/store";
@@ -83,6 +83,16 @@ function Seg(props: {
   );
 }
 
+function downloadFile(filename: string, content: string, mime: string): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function SettingsSheet(props: {
   open: boolean;
   settings: Settings;
@@ -91,6 +101,8 @@ export function SettingsSheet(props: {
   groups: Group[];
   onSet: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
   onClose: () => void;
+  onExportJson: () => string;
+  onImportJson: (raw: string) => boolean;
   onDeleteAllData: () => void;
   canInstall?: boolean;
   onInstall?: () => void;
@@ -102,6 +114,7 @@ export function SettingsSheet(props: {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [appBytes, setAppBytes] = useState<number>(() => getLoadedAppSize());
+  const fileRef = useRef<HTMLInputElement>(null);
   const [visible, setVisible] = useState({
     app: true,
     tasks: true,
@@ -505,6 +518,46 @@ export function SettingsSheet(props: {
                   {formatBytes(storage.settingsBytes)}
                 </span>
               </div>
+            </div>
+          </div>
+
+          <div class="sh-row">
+            <span>Backup &amp; Export</span>
+            <div class="sh-row-actions">
+              <button
+                type="button"
+                class="sh-install-btn sh-btn-secondary"
+                onClick={() =>
+                  downloadFile(
+                    `caln-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                    props.onExportJson(),
+                    "application/json",
+                  )
+                }
+              >
+                JSON
+              </button>
+              <button
+                type="button"
+                class="sh-install-btn sh-btn-secondary"
+                onClick={() => fileRef.current?.click()}
+              >
+                Import
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/json,.json"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
+                  if (!file) return;
+                  file.text().then((txt) => {
+                    props.onImportJson(txt);
+                  });
+                  (e.target as HTMLInputElement).value = "";
+                }}
+              />
             </div>
           </div>
 

@@ -245,6 +245,8 @@ export function App() {
         groups={ui.groups}
         onSet={ui.setSetting}
         onClose={() => ui.setSheet(null)}
+        onExportJson={ui.exportJson}
+        onImportJson={ui.importJson}
         onDeleteAllData={ui.deleteAllData}
         canInstall={ui.canInstall}
         onInstall={ui.installApp}
