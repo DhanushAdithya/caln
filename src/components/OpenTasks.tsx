@@ -64,6 +64,8 @@ export function OpenTasks(props: {
     const groupColor = g ? PALETTE[g.color] : PALETTE[0];
     const checkColor = onColor(groupColor);
     const badge = task.date ? formatDateBadge(task.date) : null;
+    const todayKey = `${today.y}-${pad2(today.m + 1)}-${pad2(today.d)}`;
+    const isOverdue = Boolean(task.date && !task.done && task.date < todayKey);
 
     return (
       <div key={`${keyPrefix}-${task.id}`} class="open-task-row">
@@ -95,9 +97,10 @@ export function OpenTasks(props: {
         <span class="open-task-text">{task.text}</span>
         {badge && (
           <span
-            class={`task-date-badge${badge === "Today" ? " is-today" : ""}`}
+            class={`task-date-badge${badge === "Today" ? " is-today" : isOverdue ? " is-overdue" : ""}`}
+            title={isOverdue ? "Overdue" : undefined}
           >
-            {badge}
+            {isOverdue ? `Overdue · ${badge}` : badge}
           </span>
         )}
       </div>

@@ -1801,6 +1801,11 @@ button:focus-visible,
   border-color: var(--text);
   color: var(--text);
 }
+.task-date-badge.is-overdue {
+  border-color: var(--wk);
+  color: var(--wk);
+  background: color-mix(in srgb, var(--wk) 10%, transparent);
+}
 .task-date-input {
   height: 32px;
   padding: 0 6px;

@@ -255,13 +255,21 @@ export function TaskSheet(props: {
             >
               {task.text}
             </span>
-            {task.date && (
-              <span
-                class={`task-date-badge${formatTaskDateBadge(task.date) === "Today" ? " is-today" : ""}`}
-              >
-                {formatTaskDateBadge(task.date)}
-              </span>
-            )}
+            {task.date &&
+              (() => {
+                const t = todayRef();
+                const todayKey = `${t.y}-${String(t.m + 1).padStart(2, "0")}-${String(t.d).padStart(2, "0")}`;
+                const label = formatTaskDateBadge(task.date);
+                const isOverdue = !task.done && task.date < todayKey;
+                return (
+                  <span
+                    class={`task-date-badge${label === "Today" ? " is-today" : isOverdue ? " is-overdue" : ""}`}
+                    title={isOverdue ? "Overdue" : undefined}
+                  >
+                    {isOverdue ? `Overdue · ${label}` : label}
+                  </span>
+                );
+              })()}
           </div>
         )}
 
