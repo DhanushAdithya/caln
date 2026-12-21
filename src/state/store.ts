@@ -182,9 +182,27 @@ function createDefaultState(): State {
   };
 }
 
+interface SerializedGroup {
+  id: number;
+  name: string;
+  color: number;
+  variant?: GroupVariant;
+  step?: number;
+  years: Record<number, number[]>;
+}
+
+interface SerializedState {
+  v: 1;
+  nextGroupId: number;
+  groups: SerializedGroup[];
+  active: number | null;
+  year: number;
+  month: number;
+}
+
 interface SyncPayload {
   v: 1;
-  state: State;
+  state: SerializedState;
   settings: Settings;
   taskGroups: TaskGroup[];
   tasks: TaskItem[];
@@ -282,10 +300,155 @@ function markDirtyAndScheduleSync(): void {
   }, 1200);
 }
 
+function deserializeYearMarks(
+  raw: unknown,
+  variant?: GroupVariant,
+): Uint8Array | Uint16Array | null {
+  if (!raw || typeof raw !== "object") return null;
+
+  if (raw instanceof Uint8Array) {
+    if (variant === "frequency") {
+      const out = new Uint16Array(366);
+      for (let i = 0; i < Math.min(raw.length, 366); i++) out[i] = raw[i];
+      return out;
+    }
+    const out = new Uint8Array(46);
+    for (let i = 0; i < Math.min(raw.length, 46); i++) out[i] = raw[i];
+    return out;
+  }
+
+  if (raw instanceof Uint16Array) {
+    const out = new Uint16Array(366);
+    for (let i = 0; i < Math.min(raw.length, 366); i++) out[i] = raw[i];
+    return out;
+  }
+
+  if (Array.isArray(raw)) {
+    if (variant === "frequency" || raw.length > 46) {
+      const out = new Uint16Array(366);
+      for (let i = 0; i < Math.min(raw.length, 366); i++) {
+        out[i] = Number(raw[i]) || 0;
+      }
+      return out;
+    }
+    const out = new Uint8Array(46);
+    for (let i = 0; i < Math.min(raw.length, 46); i++) {
+      out[i] = Number(raw[i]) || 0;
+    }
+    return out;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const numericKeys = Object.keys(record)
+    .map((k) => Number(k))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n < 366);
+  const maxKey = numericKeys.length > 0 ? Math.max(...numericKeys) : -1;
+
+  if (variant === "frequency" || maxKey >= 46) {
+    const out = new Uint16Array(366);
+    for (const k of numericKeys) {
+      out[k] = Number(record[String(k)]) || 0;
+    }
+    return out;
+  }
+  const out = new Uint8Array(46);
+  for (const k of numericKeys) {
+    out[k] = Number(record[String(k)]) || 0;
+  }
+  return out;
+}
+
+function normalizeGroups(rawGroups: unknown): {
+  groups: Group[];
+  repaired: boolean;
+} {
+  if (!Array.isArray(rawGroups)) return { groups: [], repaired: false };
+  const groups: Group[] = [];
+  let repaired = false;
+
+  for (const item of rawGroups) {
+    if (!item || typeof item !== "object") continue;
+    const g = item as Partial<Group> & { years?: Record<string, unknown> };
+    if (
+      typeof g.id !== "number" ||
+      typeof g.name !== "string" ||
+      typeof g.color !== "number" ||
+      !g.years ||
+      typeof g.years !== "object"
+    ) {
+      continue;
+    }
+    const variant: GroupVariant | undefined =
+      g.variant === "frequency"
+        ? "frequency"
+        : g.variant === "boolean"
+          ? "boolean"
+          : undefined;
+    const years: Record<number, Uint8Array | Uint16Array> = {};
+    for (const yStr of Object.keys(g.years)) {
+      const y = Number(yStr);
+      if (!Number.isInteger(y)) continue;
+      const rawMarks = g.years[yStr];
+      const wasTypedArray =
+        rawMarks instanceof Uint8Array || rawMarks instanceof Uint16Array;
+      const decoded = deserializeYearMarks(rawMarks, variant);
+      if (decoded) {
+        if (!wasTypedArray) repaired = true;
+        years[y] = decoded;
+      }
+    }
+    groups.push({
+      id: g.id,
+      name: g.name,
+      color: g.color,
+      ...(variant ? { variant } : {}),
+      ...(typeof g.step === "number" ? { step: g.step } : {}),
+      years,
+    });
+  }
+
+  return { groups, repaired };
+}
+
+function serializeState(src: State): SerializedState {
+  return {
+    v: src.v,
+    nextGroupId: src.nextGroupId,
+    active: src.active,
+    year: src.year,
+    month: src.month,
+    groups: src.groups.map((g) => {
+      const years: Record<number, number[]> = {};
+      if (g.years) {
+        for (const yStr of Object.keys(g.years)) {
+          const y = Number(yStr);
+          const marks = g.years[y];
+          if (!marks) continue;
+          const decoded =
+            marks instanceof Uint8Array || marks instanceof Uint16Array
+              ? marks
+              : deserializeYearMarks(marks, g.variant);
+          if (decoded) {
+            years[y] = Array.from(decoded);
+          }
+        }
+      }
+      return {
+        id: g.id,
+        name: g.name,
+        color: g.color,
+        ...(g.variant ? { variant: g.variant } : {}),
+        ...(typeof g.step === "number" ? { step: g.step } : {}),
+        years,
+      };
+    }),
+  };
+}
+
 function buildSyncPayload(): SyncPayload {
   return {
     v: 1,
-    state,
+    state: serializeState(state),
     settings,
     taskGroups,
     tasks,
@@ -296,14 +459,7 @@ function buildSyncPayload(): SyncPayload {
 function applyRemotePayload(remote: SyncPayload): void {
   if (remote.state && Array.isArray(remote.state.groups)) {
     const today = todayRef();
-    const validGroups = remote.state.groups.filter(
-      (g): g is Group =>
-        Boolean(g) &&
-        typeof g.id === "number" &&
-        typeof g.name === "string" &&
-        typeof g.color === "number" &&
-        Boolean(g.years && typeof g.years === "object"),
-    );
+    const { groups: validGroups } = normalizeGroups(remote.state.groups);
     if (validGroups.length > 0) {
       state = {
         v: typeof remote.state.v === "number" ? remote.state.v : 1,
@@ -783,7 +939,20 @@ export function initStore(): Promise<void> {
 
     if (!loadedState) {
       if (savedState) {
-        loadedState = savedState;
+        const { groups: normalizedGroups, repaired } = normalizeGroups(
+          savedState.groups,
+        );
+        if (normalizedGroups.length > 0) {
+          loadedState = {
+            ...savedState,
+            groups: normalizedGroups,
+          };
+          if (repaired) {
+            void idbSet("state", loadedState);
+          }
+        } else {
+          loadedState = savedState;
+        }
         removeHash();
       } else {
         loadedState = createDefaultState();
@@ -1532,7 +1701,7 @@ function exportJson(): string {
       app: "caln",
       exportedAt: new Date().toISOString(),
       settings,
-      state,
+      state: serializeState(state),
       taskGroups,
       tasks,
     },
@@ -1572,14 +1741,7 @@ function importJson(raw: string): boolean {
 
     if (incomingState && Array.isArray(incomingState.groups)) {
       const today = todayRef();
-      const validGroups = incomingState.groups.filter(
-        (g): g is Group =>
-          Boolean(g) &&
-          typeof g.id === "number" &&
-          typeof g.name === "string" &&
-          typeof g.color === "number" &&
-          Boolean(g.years && typeof g.years === "object"),
-      );
+      const { groups: validGroups } = normalizeGroups(incomingState.groups);
       if (validGroups.length > 0) {
         const nextGroupId =
           typeof incomingState.nextGroupId === "number" &&
