@@ -10,7 +10,18 @@ function formatTaskDateBadge(dateKey: string): string {
   const mo = Number(m[2]) - 1;
   const d = Number(m[3]);
   const t = todayRef();
-  if (y === t.y && mo === t.m && d === t.d) return "Today";
+  const targetMs = new Date(y, mo, d, 12, 0, 0).getTime();
+  const todayMs = new Date(t.y, t.m, t.d, 12, 0, 0).getTime();
+  const diffDays = Math.round((todayMs - targetMs) / 86_400_000);
+
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays > 1) {
+    if (diffDays < 7) return `${diffDays}d ago`;
+    if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
+    if (diffDays < 365) return `${Math.floor(diffDays / 30)}mon ago`;
+    return `${Math.floor(diffDays / 365)}y ago`;
+  }
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
@@ -280,9 +291,9 @@ export function TaskSheet(props: {
                 return (
                   <span
                     class={`task-date-badge${label === "Today" ? " is-today" : isOverdue ? " is-overdue" : ""}`}
-                    title={isOverdue ? "Overdue" : undefined}
+                    title={task.date}
                   >
-                    {isOverdue ? `Overdue · ${label}` : label}
+                    {label}
                   </span>
                 );
               })()}
